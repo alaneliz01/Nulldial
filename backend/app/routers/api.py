@@ -4,16 +4,15 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import telephony
 from ..config import get_settings
 from ..db import get_db
-from ..firewall import forward_text
-from ..models import Alias, ContactLog, ContactRule, Handshake
+from ..firewall import resolve_handshake as apply_resolution
+from ..models import Alias, ContactLog, ContactRule, Handshake, PushSubscription
 from ..realtime import manager
 from ..rules import as_utc
 from ..schemas import (
@@ -24,6 +23,8 @@ from ..schemas import (
     HandshakeOut,
     HandshakeResolve,
     LogOut,
+    PushSubscribe,
+    PushUnsubscribe,
     RuleCreate,
     RuleOut,
 )
@@ -135,30 +136,59 @@ def resolve_handshake(handshake_id: int, data: HandshakeResolve, db: Session = D
     if h.status != "pending":
         raise HTTPException(409, f"el handshake ya fue resuelto ({h.status})")
 
-    h.resolved_at = datetime.now(timezone.utc)
-    if data.action == "allow_once":
-        h.status = "allowed_once"
-    else:
-        h.status = "whitelisted" if data.action == "whitelist" else "blocked"
-        action = "whitelist" if data.action == "whitelist" else "blacklist"
-        rule = db.scalar(
-            select(ContactRule).where(ContactRule.alias_id == h.alias_id, ContactRule.number == h.from_number)
-        )
-        if rule is None:
-            db.add(ContactRule(alias_id=h.alias_id, number=h.from_number, action=action, note="desde handshake"))
-        else:
-            rule.action = action
-
-    # Un SMS retenido se entrega en cuanto lo apruebas.
-    if h.channel == "sms" and h.body and data.action != "block":
-        settings = get_settings()
-        telephony.send_sms(settings.real_phone_number, h.alias.number, forward_text(h.alias, h.from_number, h.body))
-        h.pass_used = True
-
-    db.commit()
+    apply_resolution(db, h, data.action)
     out = HandshakeOut.model_validate(h)
     manager.broadcast_from_thread("handshake.resolved", out.model_dump())
     return out
+
+
+# ---------- Dispositivos (Web Push) ----------
+
+@router.get("/push/config", tags=["devices"])
+def push_config():
+    s = get_settings()
+    return {
+        "vapid_public_key": s.vapid_public_key or None,
+        "sms_alerts": bool(s.sms_alerts and s.control_number),
+        "control_number": s.control_number or None,
+    }
+
+
+@router.post("/push/subscribe", status_code=201, tags=["devices"])
+def push_subscribe(data: PushSubscribe, request: Request, db: Session = Depends(get_db)):
+    sub = db.scalar(select(PushSubscription).where(PushSubscription.endpoint == data.endpoint))
+    if sub is None:
+        sub = PushSubscription(endpoint=data.endpoint)
+        db.add(sub)
+    sub.p256dh = data.keys.p256dh
+    sub.auth = data.keys.auth
+    sub.user_agent = request.headers.get("user-agent", "")[:300]
+    db.commit()
+    return {"id": sub.id}
+
+
+@router.post("/push/unsubscribe", status_code=204, tags=["devices"])
+def push_unsubscribe(data: PushUnsubscribe, db: Session = Depends(get_db)):
+    sub = db.scalar(select(PushSubscription).where(PushSubscription.endpoint == data.endpoint))
+    if sub is not None:
+        db.delete(sub)
+        db.commit()
+
+
+@router.get("/push/devices", tags=["devices"])
+def push_devices(db: Session = Depends(get_db)):
+    return [
+        {"id": d.id, "user_agent": d.user_agent, "created_at": d.created_at}
+        for d in db.scalars(select(PushSubscription).order_by(PushSubscription.created_at.desc()))
+    ]
+
+
+@router.post("/push/test", tags=["devices"])
+def push_test(db: Session = Depends(get_db)):
+    from ..notify import send_push
+
+    sent = send_push(db, {"title": "Nox está despierto", "body": "Las alertas llegan a este dispositivo.", "url": "/"})
+    return {"sent": sent}
 
 
 # ---------- Auditoría anti-OSINT ----------

@@ -32,6 +32,7 @@ export type Handshake = {
   from_number: string;
   channel: "call" | "sms";
   body: string | null;
+  code: string;
   status: string;
   created_at: string;
   resolved_at: string | null;
@@ -53,6 +54,12 @@ export type Stats = {
   by_verdict: Record<string, number>;
   top_blocked: { number: string; count: number }[];
   by_hour: number[];
+};
+
+export type PushConfig = {
+  vapid_public_key: string | null;
+  sms_alerts: boolean;
+  control_number: string | null;
 };
 
 const TOKEN_KEY = "nulldial.token";
@@ -107,9 +114,14 @@ export const api = {
 
   logs: (verdict?: string) => request<LogEntry[]>(`/api/audit/logs${verdict ? `?verdict=${verdict}` : ""}`),
   stats: () => request<Stats>("/api/audit/stats"),
+
+  pushConfig: () => request<PushConfig>("/api/push/config"),
+  pushSubscribe: (sub: PushSubscriptionJSON) => post<{ id: number }>("/api/push/subscribe", sub),
+  pushUnsubscribe: (endpoint: string) => post<void>("/api/push/unsubscribe", { endpoint }),
+  pushTest: () => post<{ sent: number }>("/api/push/test"),
 };
 
-export function connectEvents(onEvent: (event: string, data: unknown) => void): () => void {
+export function connectEvents(onStatus: (live: boolean) => void, onEvent: (event: string, data: unknown) => void): () => void {
   let ws: WebSocket | null = null;
   let closed = false;
   let retry: number | undefined;
@@ -117,11 +129,13 @@ export function connectEvents(onEvent: (event: string, data: unknown) => void): 
   const open = () => {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(getToken())}`);
+    ws.onopen = () => onStatus(true);
     ws.onmessage = (m) => {
       const { event, data } = JSON.parse(m.data);
       onEvent(event, data);
     };
     ws.onclose = () => {
+      onStatus(false);
       if (!closed) retry = window.setTimeout(open, 3000);
     };
   };

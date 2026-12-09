@@ -1,8 +1,49 @@
+<p align="center"><img src="frontend/public/icon-192.png" width="120" alt="Nox, el búho de NullDial"></p>
+
 # NullDial — Zero-Trust Telephony & Identity Firewall
 
 Tu número real jamás sale de tu círculo de confianza. El mundo solo ve **alias desechables**, y cada intento de contacto pasa por un firewall de confianza cero antes de que suene tu teléfono.
 
 > Concepto completo: [docs/CONCEPTO.md](docs/CONCEPTO.md)
+
+## Para todos: iPhone, Android y cualquier teléfono
+
+NullDial protege **a nivel de la red telefónica**, no dentro del teléfono. Por eso protege cualquier teléfono sin instalar nada: el filtro ocurre antes de que la llamada o el SMS lleguen a tu dispositivo.
+
+Para **decidir** (permitir, whitelist o bloquear) hay tres canales, y puedes usar todos a la vez:
+
+| Dispositivo | Protección | Alertas | Cómo apruebas |
+|---|---|---|---|
+| iPhone / iPad (iOS 16.4+) | ✅ | Push (instalando la PWA en la pantalla de inicio) y SMS | Panel o respuesta por SMS |
+| Android | ✅ | Push (en Chrome o instalada) y SMS | Panel o respuesta por SMS |
+| Teléfono básico, sin internet | ✅ | SMS | Respondes `1 CÓDIGO`, `2 CÓDIGO` o `3 CÓDIGO` |
+| Computadora (Windows, macOS, Linux) | — | Push en el navegador | Panel |
+
+**Aprobación por SMS.** Por cada intento nuevo, NullDial te manda desde tu *número de control*:
+
+```
+[NullDial] +528122222222 quiere llamarte en tu alias 'Entregas'.
+Responde:
+1 K7QPXM = permitir una vez
+2 K7QPXM = whitelist
+3 K7QPXM = bloquear
+```
+
+El código cambia en cada intento y es de un solo uso. Aunque alguien falsifique tu número, sin el código no puede aprobar nada. Los mensajes van sin emojis a propósito, para que sean baratos y se lean bien hasta en un teléfono básico.
+
+## Nox, el guardián
+
+<img src="frontend/public/icon-192.png" width="64" align="left" alt="Nox">
+
+**Nox** es el búho de NullDial. Los búhos vigilan de noche, ven en la oscuridad y vuelan sin hacer ruido, igual que NullDial con tu línea. En el panel, Nox muestra el estado del sistema de un vistazo:
+
+- **Vigilando** (ojos turquesa, parpadea): todo en orden.
+- **En alerta** (ojos ámbar, inquieto): alguien está tocando la puerta.
+- **Dormido** (ojos cerrados): no hay conexión con el servidor.
+
+Respeta `prefers-reduced-motion`: si tu sistema pide menos animación, Nox se queda quieto.
+
+<br clear="left">
 
 ## Cómo funciona
 
@@ -34,6 +75,7 @@ Llamada / SMS ──► Twilio ──webhook──► Backend (FastAPI)
 | Permisos granulares | ✅ Solo SMS / solo llamadas, ventana horaria (también nocturna), autodestrucción en N horas |
 | Kill Switch | ✅ Quema el alias: rechaza todo, incluida la whitelist, y cierra los handshakes pendientes |
 | Auditoría anti-OSINT | ✅ Bitácora completa, intentos por hora y números más bloqueados |
+| Alertas universales | ✅ Web Push (iPhone, Android, computadora) y SMS con aprobación por código (cualquier teléfono) |
 
 ## Stack
 
@@ -81,6 +123,20 @@ npm run dev                  # http://localhost:5173, con proxy a :8000
    - *A call comes in* → `POST {PUBLIC_BASE_URL}/webhooks/twilio/voice`
    - *A message comes in* → `POST {PUBLIC_BASE_URL}/webhooks/twilio/sms`
 5. Pon `TWILIO_ACCOUNT_SID` y `TWILIO_AUTH_TOKEN` en `.env`.
+6. (Recomendado) Compra **un número más** para usarlo como `CONTROL_NUMBER` y apunta su webhook de SMS a la misma URL `/webhooks/twilio/sms`. Por ahí te llegan las alertas y respondes.
+
+## Activar las notificaciones push
+
+```bash
+python backend/scripts/gen_vapid.py   # copia las dos líneas a .env
+```
+
+Luego abre el panel en cada dispositivo y presiona **Activar alertas aquí**.
+
+- **iPhone/iPad:** primero *Compartir → Agregar a pantalla de inicio* y abre NullDial desde ese ícono. Apple solo permite push en apps web instaladas, desde iOS 16.4.
+- **Android y computadoras:** funciona directo en el navegador.
+
+Push requiere HTTPS. En local funciona con `localhost`; para tu teléfono usa tu dominio o un túnel (ngrok, Cloudflare Tunnel).
 
 Sin credenciales, el backend corre en **modo simulado**: los SMS salientes solo se escriben en el log.
 
@@ -92,6 +148,17 @@ curl -X POST localhost:8000/webhooks/twilio/voice -d "From=+528122222222" -d "To
 
 (con `VALIDATE_TWILIO_SIGNATURE=false`). El intento aparece al instante en la pestaña **Handshakes**.
 
+## Modelo de amenazas
+
+| Amenaza | Defensa en NullDial |
+|---|---|
+| Tu número aparece en una filtración | Nunca lo diste: solo circulan alias. Sabes qué alias se filtró y lo quemas. |
+| Bots y spam que prueban números | Todo número desconocido termina en handshake. Nada pasa por defecto. |
+| Alguien finge ser Twilio y llama a tus webhooks | Se valida la firma `X-Twilio-Signature` en cada petición. |
+| Alguien falsifica tu número para aprobarse por SMS | Hace falta el código de un solo uso de ese intento. Los remitentes ajenos no reciben respuesta. |
+| Enumeración: "¿este número existe?" | Bloqueados y pendientes no reciben ninguna señal distinta. El número de control rechaza llamadas. |
+| Robo del panel | La API exige token, y el token del WebSocket se valida igual. |
+
 ## Seguridad
 
 - El panel y la API exigen `Authorization: Bearer <ADMIN_TOKEN>`. El WebSocket usa `?token=`.
@@ -101,7 +168,9 @@ curl -X POST localhost:8000/webhooks/twilio/voice -d "From=+528122222222" -d "To
 
 ## Próximos pasos
 
-- [ ] Alertas de handshake también por SMS o Telegram a tu teléfono
+- [x] Alertas de handshake por SMS (cualquier teléfono) y Web Push (iPhone, Android, computadora)
+- [ ] Botones "Permitir / Bloquear" directo en la notificación push (Android y escritorio)
+- [ ] Panel en inglés además de español
 - [ ] Aprovisionar y liberar números de Twilio desde el panel
 - [ ] Migraciones con Alembic
 - [ ] Autenticación del panel con passkeys (WebAuthn) en lugar de token

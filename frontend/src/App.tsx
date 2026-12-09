@@ -1,4 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import Devices from "./Devices";
+import Nox, { NoxMood } from "./Nox";
 import { Alias, api, connectEvents, getToken, Handshake, LogEntry, Rule, setToken, Stats, Unauthorized } from "./api";
 
 type Tab = "handshakes" | "aliases" | "rules" | "audit";
@@ -54,10 +56,9 @@ export default function App() {
   useEffect(() => {
     if (!token) return;
     refresh();
-    setLive(true);
-    const stop = connectEvents((event) => {
+    const stop = connectEvents(setLive, (event) => {
       if (event === "handshake.new" && "Notification" in window && Notification.permission === "granted") {
-        new Notification("NullDial", { body: "Nuevo intento de contacto esperando tu aprobación" });
+        new Notification("NullDial", { body: "Nox vio a alguien en la puerta", icon: "/icon.svg" });
       }
       refresh();
     });
@@ -69,15 +70,15 @@ export default function App() {
 
   if (!token) return <Login onLogin={(t) => (setToken(t), setTok(t))} />;
 
+  const mood: NoxMood = !live ? "sleep" : handshakes.length > 0 ? "alert" : "watch";
   const aliasName = (id: number | null) => aliases.find((a) => a.id === id)?.label ?? "Global";
 
   return (
     <div className="shell">
       <header className="top">
         <div className="brand">
-          <img src="/icon.svg" alt="" width={28} height={28} />
+          <Nox mood={mood} size={36} />
           <span>NullDial</span>
-          <span className={`dot ${live ? "on" : ""}`} title={live ? "Conectado en tiempo real" : "Sin conexión"} />
         </div>
         <nav>
           {TABS.map((t) => (
@@ -133,9 +134,9 @@ function Login({ onLogin }: { onLogin: (token: string) => void }) {
           if (value.trim()) onLogin(value.trim());
         }}
       >
-        <img src="/icon.svg" alt="" width={48} height={48} />
+        <Nox mood="watch" size={120} />
         <h1>NullDial</h1>
-        <p className="muted">Ingresa tu token de administrador.</p>
+        <p className="muted">Nox vigila tu línea. Ingresa tu token de administrador.</p>
         <input type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder="ADMIN_TOKEN" autoFocus />
         <button type="submit">Entrar</button>
       </form>
@@ -152,19 +153,23 @@ function Handshakes({
   aliasName: (id: number) => string;
   onResolve: (id: number, action: "allow_once" | "whitelist" | "block") => void;
 }) {
-  useEffect(() => {
-    if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
-  }, []);
-
-  if (items.length === 0) return <Empty text="Sin intentos pendientes. Nadie está tocando la puerta." />;
+  if (items.length === 0)
+    return (
+      <>
+        <Devices />
+        <Empty owl text="Nadie está tocando la puerta. Nox sigue vigilando." />
+      </>
+    );
   return (
     <section className="list">
+      <Devices />
       {items.map((h) => (
         <article key={h.id} className="card handshake">
           <div>
             <div className="mono big">{h.from_number}</div>
             <div className="muted">
-              {h.channel === "call" ? "Llamada" : "SMS"} a <strong>{aliasName(h.alias_id)}</strong> · {fmt(h.created_at)}
+              {h.channel === "call" ? "Llamada" : "SMS"} a <strong>{aliasName(h.alias_id)}</strong> · {fmt(h.created_at)} · código{" "}
+              <span className="mono">{h.code}</span>
             </div>
             {h.body && <pre className="sms">{h.body}</pre>}
           </div>
@@ -225,7 +230,7 @@ function Aliases({ items, onCreate, onBurn }: { items: Alias[]; onCreate: (d: Pa
       </form>
 
       <section className="list">
-        {items.length === 0 && <Empty text="Aún no tienes alias." />}
+        {items.length === 0 && <Empty owl text="Aún no tienes alias. Crea el primero y Nox lo cuidará." />}
         {items.map((a) => (
           <article key={a.id} className={`card alias ${a.status}`}>
             <div>
@@ -408,6 +413,12 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: "da
   );
 }
 
-function Empty({ text }: { text: string }) {
-  return <div className="card empty muted">{text}</div>;
+function Empty({ text, owl }: { text: string; owl?: boolean }) {
+  if (!owl) return <div className="card empty muted">{text}</div>;
+  return (
+    <div className="card empty nox-say">
+      <Nox mood="watch" size={88} />
+      <div className="bubble">{text}</div>
+    </div>
+  );
 }

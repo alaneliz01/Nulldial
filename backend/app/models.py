@@ -61,6 +61,8 @@ class Handshake(Base):
     from_number: Mapped[str] = mapped_column(String(20), index=True)
     channel: Mapped[str] = mapped_column(String(5))  # call | sms
     body: Mapped[str | None] = mapped_column(Text, nullable=True)  # SMS retenido
+    # Código de un solo uso para aprobar por SMS: sin él, falsificar tu número no sirve.
+    code: Mapped[str] = mapped_column(String(8), index=True, default="")
     # pending | allowed_once | whitelisted | blocked
     status: Mapped[str] = mapped_column(String(15), default="pending", index=True)
     pass_used: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -68,6 +70,19 @@ class Handshake(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     alias: Mapped[Alias] = relationship()
+
+
+class PushSubscription(Base):
+    """Un dispositivo (teléfono, tablet, computadora) que recibe alertas push."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    user_agent: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class ContactLog(Base):

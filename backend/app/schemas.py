@@ -78,6 +78,7 @@ class HandshakeOut(BaseModel):
     from_number: str
     channel: str
     body: str | None
+    code: str
     status: str
     created_at: datetime
     resolved_at: datetime | None
@@ -85,6 +86,20 @@ class HandshakeOut(BaseModel):
 
 class HandshakeResolve(BaseModel):
     action: Literal["allow_once", "whitelist", "block"]
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+
+
+class PushSubscribe(BaseModel):
+    endpoint: str = Field(pattern=r"^https://", max_length=2000)
+    keys: PushKeys
+
+
+class PushUnsubscribe(BaseModel):
+    endpoint: str
 
 
 class LogOut(BaseModel):

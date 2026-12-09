@@ -1,5 +1,6 @@
 """Une el motor de reglas con la base de datos: busca, decide y registra."""
 
+import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from . import rules
 from .config import get_settings
+from . import telephony
 from .models import Alias, ContactLog, ContactRule, Handshake
 from .rules import AliasPolicy, Channel, ContactAction, ContactPolicy, Decision, Verdict
 
@@ -18,6 +20,17 @@ class InboundResult:
     decision: Decision
     alias: Alias | None
     handshake: Handshake | None = None
+    new_handshake: bool = False  # solo el primero de una racha dispara alertas
+
+# Sin 0/O ni 1/I/L: se dictan y se teclean sin confusiones en cualquier teléfono.
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+
+def new_code(db: Session) -> str:
+    while True:
+        code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
+        if db.scalar(select(Handshake.id).where(Handshake.code == code, Handshake.status == "pending")) is None:
+            return code
 
 
 def alias_policy(a: Alias) -> AliasPolicy:
@@ -90,6 +103,7 @@ def process_inbound(
         one_time.pass_used = True
 
     handshake = None
+    new_handshake = False
     if decision.verdict is Verdict.HANDSHAKE and alias is not None:
         # Un solo handshake pendiente por número+alias+canal para no inundar el panel.
         handshake = db.scalar(
@@ -101,8 +115,11 @@ def process_inbound(
             )
         )
         if handshake is None:
-            handshake = Handshake(alias_id=alias.id, from_number=from_number, channel=channel.value, body=body)
+            handshake = Handshake(
+                alias_id=alias.id, from_number=from_number, channel=channel.value, body=body, code=new_code(db)
+            )
             db.add(handshake)
+            new_handshake = True
         elif body:
             handshake.body = f"{handshake.body}\n{body}" if handshake.body else body
 
@@ -117,7 +134,39 @@ def process_inbound(
         )
     )
     db.commit()
-    return InboundResult(decision=decision, alias=alias, handshake=handshake)
+    return InboundResult(decision=decision, alias=alias, handshake=handshake, new_handshake=new_handshake)
+
+
+RESOLVE_ACTIONS = ("allow_once", "whitelist", "block")
+
+
+def resolve_handshake(db: Session, h: Handshake, action: str) -> Handshake:
+    """Aplica tu decisión, venga del panel, de una notificación o de un SMS."""
+    if action not in RESOLVE_ACTIONS:
+        raise ValueError(action)
+    h.resolved_at = datetime.now(timezone.utc)
+    if action == "allow_once":
+        h.status = "allowed_once"
+    else:
+        h.status = "whitelisted" if action == "whitelist" else "blocked"
+        rule_action = "whitelist" if action == "whitelist" else "blacklist"
+        rule = db.scalar(
+            select(ContactRule).where(ContactRule.alias_id == h.alias_id, ContactRule.number == h.from_number)
+        )
+        if rule is None:
+            db.add(ContactRule(alias_id=h.alias_id, number=h.from_number, action=rule_action, note="desde handshake"))
+        else:
+            rule.action = rule_action
+
+    # Un SMS retenido se entrega en cuanto lo apruebas.
+    if h.channel == "sms" and h.body and action != "block":
+        telephony.send_sms(
+            get_settings().real_phone_number, h.alias.number, forward_text(h.alias, h.from_number, h.body)
+        )
+        h.pass_used = True
+
+    db.commit()
+    return h
 
 
 def forward_text(alias: Alias, from_number: str, body: str) -> str:

@@ -24,6 +24,18 @@ class Settings(BaseSettings):
     # URL pública con la que Twilio llama a tus webhooks (ngrok, dominio, etc.).
     public_base_url: str = "http://localhost:8000"
 
+    # Número de control (un número Twilio tuyo, distinto de los alias). NullDial te
+    # manda desde aquí las alertas por SMS y recibe tus respuestas "1/2/3 CÓDIGO".
+    # Funciona en cualquier teléfono, incluso sin internet ni smartphone.
+    control_number: str = ""
+    sms_alerts: bool = True
+
+    # Web Push (iPhone con iOS 16.4+ instalado en inicio, Android, computadoras).
+    # Genera las llaves con: python scripts/gen_vapid.py
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "mailto:admin@nulldial.local"
+
     # Minutos que dura un "permitir una vez" para que el llamante vuelva a marcar.
     one_time_pass_minutes: int = 15
 
