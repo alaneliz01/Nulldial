@@ -134,7 +134,7 @@ function Login({ onLogin }: { onLogin: (token: string) => void }) {
           if (value.trim()) onLogin(value.trim());
         }}
       >
-        <Nox mood="watch" size={120} />
+        <Nox mood="happy" size={128} />
         <h1>NullDial</h1>
         <p className="muted">Nox vigila tu línea. Ingresa tu token de administrador.</p>
         <input type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder="ADMIN_TOKEN" autoFocus />
@@ -157,7 +157,7 @@ function Handshakes({
     return (
       <>
         <Devices />
-        <Empty owl text="Nadie está tocando la puerta. Nox sigue vigilando." />
+        <Empty mascot text="Nadie está tocando la puerta. Nox sigue vigilando." />
       </>
     );
   return (
@@ -230,7 +230,7 @@ function Aliases({ items, onCreate, onBurn }: { items: Alias[]; onCreate: (d: Pa
       </form>
 
       <section className="list">
-        {items.length === 0 && <Empty owl text="Aún no tienes alias. Crea el primero y Nox lo cuidará." />}
+        {items.length === 0 && <Empty mascot text="Aún no tienes alias. Crea el primero y Nox lo cuidará." />}
         {items.map((a) => (
           <article key={a.id} className={`card alias ${a.status}`}>
             <div>
@@ -413,11 +413,11 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: "da
   );
 }
 
-function Empty({ text, owl }: { text: string; owl?: boolean }) {
-  if (!owl) return <div className="card empty muted">{text}</div>;
+function Empty({ text, mascot }: { text: string; mascot?: boolean }) {
+  if (!mascot) return <div className="card empty muted">{text}</div>;
   return (
     <div className="card empty nox-say">
-      <Nox mood="watch" size={88} />
+      <Nox mood="happy" size={96} />
       <div className="bubble">{text}</div>
     </div>
   );

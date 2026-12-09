@@ -1,4 +1,4 @@
-<p align="center"><img src="frontend/public/icon-192.png" width="120" alt="Nox, el búho de NullDial"></p>
+<p align="center"><img src="frontend/public/icon-192.png" width="120" alt="Nox, el murciélago guardián de NullDial"></p>
 
 # NullDial — Zero-Trust Telephony & Identity Firewall
 
@@ -35,13 +35,20 @@ El código cambia en cada intento y es de un solo uso. Aunque alguien falsifique
 
 <img src="frontend/public/icon-192.png" width="64" align="left" alt="Nox">
 
-**Nox** es el búho de NullDial. Los búhos vigilan de noche, ven en la oscuridad y vuelan sin hacer ruido, igual que NullDial con tu línea. En el panel, Nox muestra el estado del sistema de un vistazo:
+**Nox** es el murciélago guardián de NullDial: gruñón con los extraños, tierno con los suyos y con un escudo con cerradura en el pecho.
 
-- **Vigilando** (ojos turquesa, parpadea): todo en orden.
-- **En alerta** (ojos ámbar, inquieto): alguien está tocando la puerta.
-- **Dormido** (ojos cerrados): no hay conexión con el servidor.
+¿Por qué un murciélago? Porque "escucha" con ecolocalización y detecta una amenaza antes de que llegue, que es justo lo que NullDial hace con cada llamada y SMS. Además, de día se esconde y de noche vigila, igual que tu número real. *Nox* significa "noche" en latín.
 
-Respeta `prefers-reduced-motion`: si tu sistema pide menos animación, Nox se queda quieto.
+En el panel, Nox muestra el estado del sistema de un vistazo:
+
+| Estado | Cómo se ve | Cuándo |
+|---|---|---|
+| **Vigilando** | Cejas rojas y cara de pocos amigos; respira y parpadea | Todo en orden |
+| **Satisfecho** | Ojos cerrados y sonrisita, da un saltito | Login y listas vacías |
+| **Asustado** | Ojos enormes, tiembla, aletea y suda | Alguien está tocando la puerta |
+| **Dormido** | Colgado de cabeza en una rama, meciéndose | Sin conexión con el servidor |
+
+Paleta *Medianoche*: negro, rojo y blanco. Si tu sistema pide menos animación (`prefers-reduced-motion`), Nox se queda quieto.
 
 <br clear="left">
 
