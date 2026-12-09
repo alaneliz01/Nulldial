@@ -95,31 +95,62 @@ Llamada / SMS ──► Twilio ──webhook──► Backend (FastAPI)
 | Panel | React + Vite + TypeScript, PWA en modo oscuro |
 | Despliegue | Docker Compose |
 
-## Arranque rápido (Docker)
+## Cómo correrlo (desarrollo local)
+
+### 1. Primera vez (una sola vez por computadora)
+
+```powershell
+git clone https://github.com/alaneliz01/Nulldial.git
+cd Nulldial
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+```
+
+En macOS/Linux: `./scripts/setup.sh`.
+
+El script:
+- crea el entorno virtual `.venv` e instala todo;
+- genera tu `.env` con un `ADMIN_TOKEN` nuevo (lo imprime: es tu llave del panel), usando SQLite y sin Twilio;
+- instala el panel si tienes Node.
+
+### 2. Abre la carpeta en VS Code
+
+- **El entorno virtual se activa solo** en cada terminal nueva (verás `(.venv)` en el prompt).
+- Acepta las extensiones recomendadas de Python cuando VS Code te las ofrezca.
+- **Pruebas:** ícono del matraz 🧪 en la barra lateral → ▶ para correrlas todas o una por una.
+
+### 3. Correr
+
+| Quiero… | En VS Code | En terminal |
+|---|---|---|
+| Levantar el backend | `Ctrl+Shift+P` → *Run Task* → **NullDial: backend** | `scripts\dev.ps1` |
+| Levantar backend + panel | *Run Task* → **NullDial: todo** | `scripts\dev.ps1` (abre el panel en otra ventana) |
+| Correr las pruebas | *Run Test Task* o el panel 🧪 | `scripts\test.ps1` (`-k sms` para filtrar) |
+| Depurar con breakpoints | `F5` → **NullDial: backend (debug)** | — |
+| Simular una llamada | *Run Task* → **NullDial: simular llamada desconocida** | `python backend\scripts\simulate.py demo` |
+
+- **Backend:** http://localhost:8000/docs (API interactiva: botón **Authorize** con tu `ADMIN_TOKEN`).
+- **Panel:** http://localhost:5173 (necesita Node: `winget install OpenJS.NodeJS.LTS`).
+
+### 4. Probar sin teléfono
+
+```powershell
+python backend\scripts\simulate.py demo                 # alias de prueba + llamada desconocida -> handshake
+python backend\scripts\simulate.py pending              # intentos pendientes y sus códigos
+python backend\scripts\simulate.py reply "1 ABC234"     # apruebas como si fuera desde tu teléfono
+python backend\scripts\simulate.py call                 # vuelve a llamar: ahora pasa
+python backend\scripts\simulate.py sms +528133333333 "Tu código es 1234"
+```
+
+Si VS Code te muestra un error de *ejecución de scripts deshabilitada* al activar el entorno, es la política de PowerShell de Windows. Puedes permitir scripts locales solo para tu usuario con `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, o seguir usando las tareas de VS Code, que no la necesitan.
+
+## Con Docker (todo junto, con Postgres)
 
 ```bash
-cp .env.example .env        # llena ADMIN_TOKEN, POSTGRES_PASSWORD y REAL_PHONE_NUMBER
 docker compose up --build
 ```
 
-- Panel: http://localhost:8080 (entra con tu `ADMIN_TOKEN`)
-- API y documentación interactiva: http://localhost:8000/docs
-
-## Desarrollo local sin Docker
-
-```bash
-# Backend (usa SQLite para ir rápido)
-cd backend
-python -m venv .venv && .venv/Scripts/activate      # en macOS/Linux: source .venv/bin/activate
-pip install -r requirements-dev.txt
-DATABASE_URL=sqlite:///./dev.db VALIDATE_TWILIO_SIGNATURE=false uvicorn app.main:app --reload
-pytest
-
-# Panel
-cd frontend
-npm install
-npm run dev                  # http://localhost:5173, con proxy a :8000
-```
+- Panel: http://localhost:8080
+- API: http://localhost:8000/docs
 
 ## Conectar Twilio
 
@@ -146,14 +177,6 @@ Luego abre el panel en cada dispositivo y presiona **Activar alertas aquí**.
 Push requiere HTTPS. En local funciona con `localhost`; para tu teléfono usa tu dominio o un túnel (ngrok, Cloudflare Tunnel).
 
 Sin credenciales, el backend corre en **modo simulado**: los SMS salientes solo se escriben en el log.
-
-## Probar sin teléfono
-
-```bash
-curl -X POST localhost:8000/webhooks/twilio/voice -d "From=+528122222222" -d "To=<tu alias>"
-```
-
-(con `VALIDATE_TWILIO_SIGNATURE=false`). El intento aparece al instante en la pestaña **Handshakes**.
 
 ## Modelo de amenazas
 

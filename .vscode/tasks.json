@@ -1,0 +1,55 @@
+{
+  // Ctrl+Shift+P -> "Tasks: Run Task" -> elige una. Las pruebas también con Ctrl+Shift+P -> "Run Test Task".
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "NullDial: instalar / reparar entorno",
+      "type": "shell",
+      "windows": { "command": "powershell -ExecutionPolicy Bypass -File scripts/setup.ps1" },
+      "osx": { "command": "./scripts/setup.sh" },
+      "linux": { "command": "./scripts/setup.sh" },
+      "problemMatcher": []
+    },
+    {
+      "label": "NullDial: backend",
+      "type": "shell",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "windows": { "command": "${workspaceFolder}/.venv/Scripts/python.exe -m uvicorn app.main:app --reload --port 8000" },
+      "osx": { "command": "${workspaceFolder}/.venv/bin/python -m uvicorn app.main:app --reload --port 8000" },
+      "linux": { "command": "${workspaceFolder}/.venv/bin/python -m uvicorn app.main:app --reload --port 8000" },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "NullDial: panel",
+      "type": "shell",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "command": "npm run dev",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "NullDial: todo (backend + panel)",
+      "dependsOn": ["NullDial: backend", "NullDial: panel"],
+      "problemMatcher": []
+    },
+    {
+      "label": "NullDial: pruebas",
+      "type": "shell",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "windows": { "command": "${workspaceFolder}/.venv/Scripts/python.exe -m pytest" },
+      "osx": { "command": "${workspaceFolder}/.venv/bin/python -m pytest" },
+      "linux": { "command": "${workspaceFolder}/.venv/bin/python -m pytest" },
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "NullDial: simular llamada desconocida",
+      "type": "shell",
+      "windows": { "command": "${workspaceFolder}/.venv/Scripts/python.exe backend/scripts/simulate.py demo" },
+      "osx": { "command": "${workspaceFolder}/.venv/bin/python backend/scripts/simulate.py demo" },
+      "linux": { "command": "${workspaceFolder}/.venv/bin/python backend/scripts/simulate.py demo" },
+      "problemMatcher": []
+    }
+  ]
+}
